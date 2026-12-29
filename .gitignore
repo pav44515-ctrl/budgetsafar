@@ -1,0 +1,15 @@
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Local runtime user data (auto-created on first run)
+BudgetSafar_back/users.json
+BudgetSafar_back/saved_trips.json
+
+# Environments & OS files
+.venv/
+venv/
+.env
+.DS_Store
+Thumbs.db
