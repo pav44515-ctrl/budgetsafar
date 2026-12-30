@@ -151,6 +151,138 @@ CITY_DATA = {
             ],
         },
     },
+    "Pune": {
+        "stops": [
+            FreeStop(0, "Goodluck Café Bun Maska", 1.0, "Morning", "Food", "☕", 4.7, "Free entry; pay for chai/bun"),
+            FreeStop(1, "Parvati Hill Climb", 1.5, "Morning", "Outdoors", "⛰️", 4.7, "Free scenic morning trek"),
+            Stop(2, "Shaniwar Wada Fort", 25, 2.0, "Morning", "Culture", "🏰", 4.5, "Entry fee ₹25/adult (ASI)"),
+            Stop(3, "Pavillion Mall Cinema", 320, 2.5, "Afternoon", "Entertainment", "🎬", 4.6, "Movie ticket ~₹320/person"),
+            FreeStop(4, "Game Dome Arcade", 1.5, "Afternoon", "Gaming", "🎳", 4.5, "Free entry; pay per game"),
+            Stop(5, "Butterfly Trampoline Park", 550, 1.5, "Afternoon", "Gaming", "🤸", 4.6, "1-hr jump ticket ~₹550"),
+            FreeStop(6, "Vaishali South Lunch", 1.5, "Afternoon", "Food", "🍛", 4.7, "Free entry; pay for order"),
+            FreeStop(7, "FC Road Street Food", 2.0, "Evening", "Food", "🌮", 4.8, "Free walk-in college food hub"),
+            FreeStop(8, "Vetal Tekdi Sunset", 1.0, "Evening", "Outdoors", "🌇", 4.8, "Free panoramic sunset point"),
+            FreeStop(9, "Tulshibaug Market Walk", 1.5, "Evening", "Culture", "🛍️", 4.5, "Free entry shopping street"),
+        ],
+        "presets": {
+            "Custom": None,
+            "🎓 College Squad (4 Friends)": [
+                {"name": "Aarav", "budget": 750, "slots": ["Morning", "Afternoon", "Evening"], "must_do": ["Goodluck Café Bun Maska", "FC Road Street Food"]},
+                {"name": "Diya", "budget": 650, "slots": ["Afternoon", "Evening"], "must_do": ["Vetal Tekdi Sunset", "Game Dome Arcade"]},
+                {"name": "Kabir", "budget": 800, "slots": ["Morning", "Afternoon", "Evening"], "must_do": ["Butterfly Trampoline Park", "FC Road Street Food"]},
+                {"name": "Meera", "budget": 600, "slots": ["Afternoon", "Evening"], "must_do": ["Vetal Tekdi Sunset", "Tulshibaug Market Walk"]},
+            ],
+            "💸 Budget Hangout (₹350 Max)": [
+                {"name": "Rohan", "budget": 350, "slots": ["Morning", "Evening"], "must_do": ["Parvati Hill Climb"]},
+                {"name": "Neha", "budget": 400, "slots": ["Morning", "Afternoon", "Evening"], "must_do": ["Vetal Tekdi Sunset"]},
+                {"name": "Vihaan", "budget": 350, "slots": ["Morning", "Evening"], "must_do": ["FC Road Street Food"]},
+            ],
+            "⚡ Weekend Fun (3 Friends)": [
+                {"name": "Ananya", "budget": 1000, "slots": ["Morning", "Afternoon", "Evening"], "must_do": ["Shaniwar Wada Fort", "Game Dome Arcade"]},
+                {"name": "Siddharth", "budget": 900, "slots": ["Morning", "Afternoon", "Evening"], "must_do": ["Pavillion Mall Cinema", "FC Road Street Food"]},
+                {"name": "Priya", "budget": 850, "slots": ["Morning", "Afternoon", "Evening"], "must_do": ["Vetal Tekdi Sunset", "Butterfly Trampoline Park"]},
+            ],
+        },
+    },
+    "Jaipur": {
+        "stops": [
+            FreeStop(0, "Tapri Central Chai", 1.0, "Morning", "Food", "☕", 4.7, "Free entry; pay for chai/snacks"),
+            FreeStop(1, "Nahargarh Fort Walk", 1.5, "Morning", "Outdoors", "🌄", 4.8, "Free ridge view morning walk"),
+            Stop(2, "Hawa Mahal Heritage", 50, 2.0, "Morning", "Culture", "🏰", 4.8, "Entry fee ₹50/Indian adult"),
+            Stop(3, "WTP Mall Cinema", 300, 2.5, "Afternoon", "Entertainment", "🎬", 4.6, "Movie ticket ~₹300/person"),
+            FreeStop(4, "Puno Arcade Lounge", 1.5, "Afternoon", "Gaming", "🕹️", 4.5, "Free entry; pay per game"),
+            Stop(5, "Puno Trampoline Park", 600, 1.5, "Afternoon", "Gaming", "🤸", 4.6, "1-hr jump ticket ~₹600"),
+            FreeStop(6, "Laxmi Mishtan Lunch", 1.5, "Afternoon", "Food", "🍛", 4.6, "Free entry; pay for thali"),
+            Stop(7, "Masala Chowk Food", 10, 2.0, "Evening", "Food", "🌮", 4.8, "Entry fee ₹10/person"),
+            FreeStop(8, "Jal Mahal Sunset", 1.0, "Evening", "Outdoors", "🌇", 4.7, "Free lakeside promenade view"),
+            FreeStop(9, "Bapu Bazaar Stroll", 1.5, "Evening", "Culture", "🛍️", 4.6, "Free entry Pink City market"),
+        ],
+        "presets": {
+            "Custom": None,
+            "🎓 College Squad (4 Friends)": [
+                {"name": "Aarav", "budget": 750, "slots": ["Morning", "Afternoon", "Evening"], "must_do": ["Tapri Central Chai", "Masala Chowk Food"]},
+                {"name": "Diya", "budget": 650, "slots": ["Afternoon", "Evening"], "must_do": ["Jal Mahal Sunset", "Puno Arcade Lounge"]},
+                {"name": "Kabir", "budget": 850, "slots": ["Morning", "Afternoon", "Evening"], "must_do": ["Puno Trampoline Park", "Masala Chowk Food"]},
+                {"name": "Meera", "budget": 600, "slots": ["Afternoon", "Evening"], "must_do": ["Jal Mahal Sunset", "Bapu Bazaar Stroll"]},
+            ],
+            "💸 Budget Hangout (₹350 Max)": [
+                {"name": "Rohan", "budget": 350, "slots": ["Morning", "Evening"], "must_do": ["Nahargarh Fort Walk"]},
+                {"name": "Neha", "budget": 400, "slots": ["Morning", "Afternoon", "Evening"], "must_do": ["Jal Mahal Sunset"]},
+                {"name": "Vihaan", "budget": 350, "slots": ["Morning", "Evening"], "must_do": ["Masala Chowk Food"]},
+            ],
+            "⚡ Weekend Fun (3 Friends)": [
+                {"name": "Ananya", "budget": 1000, "slots": ["Morning", "Afternoon", "Evening"], "must_do": ["Hawa Mahal Heritage", "Puno Arcade Lounge"]},
+                {"name": "Siddharth", "budget": 900, "slots": ["Morning", "Afternoon", "Evening"], "must_do": ["WTP Mall Cinema", "Masala Chowk Food"]},
+                {"name": "Priya", "budget": 850, "slots": ["Morning", "Afternoon", "Evening"], "must_do": ["Jal Mahal Sunset", "Puno Trampoline Park"]},
+            ],
+        },
+    },
+    "Bengaluru": {
+        "stops": [
+            FreeStop(0, "Filter Coffee & Dosa", 1.0, "Morning", "Food", "☕", 4.8, "Free entry; pay for order"),
+            FreeStop(1, "Cubbon Park Stroll", 1.5, "Morning", "Outdoors", "🌳", 4.9, "Free lush city park walk"),
+            Stop(2, "Bangalore Palace", 240, 2.0, "Morning", "Culture", "🏰", 4.5, "Entry fee ~₹240/Indian adult"),
+            Stop(3, "Orion Mall PVR IMAX", 360, 2.5, "Afternoon", "Entertainment", "🎬", 4.7, "Movie ticket ~₹360/person"),
+            FreeStop(4, "Amoeba Bowling Arena", 1.5, "Afternoon", "Gaming", "🎳", 4.6, "Free entry; pay per game"),
+            Stop(5, "SkyJumper Trampoline", 650, 1.5, "Afternoon", "Gaming", "🤸", 4.6, "1-hr jump ticket ~₹650"),
+            FreeStop(6, "Indiranagar Café Lunch", 1.5, "Afternoon", "Food", "🍕", 4.7, "Free entry; pay for order"),
+            FreeStop(7, "VV Puram Food Street", 2.0, "Evening", "Food", "🌮", 4.8, "Free entry street food lane"),
+            FreeStop(8, "Sankey Tank Sunset", 1.0, "Evening", "Outdoors", "🌇", 4.7, "Free peaceful lakeside walk"),
+            FreeStop(9, "Commercial Street Walk", 1.5, "Evening", "Culture", "🛍️", 4.6, "Free entry vibrant market"),
+        ],
+        "presets": {
+            "Custom": None,
+            "🎓 College Squad (4 Friends)": [
+                {"name": "Aarav", "budget": 800, "slots": ["Morning", "Afternoon", "Evening"], "must_do": ["Filter Coffee & Dosa", "VV Puram Food Street"]},
+                {"name": "Diya", "budget": 700, "slots": ["Afternoon", "Evening"], "must_do": ["Sankey Tank Sunset", "Amoeba Bowling Arena"]},
+                {"name": "Kabir", "budget": 850, "slots": ["Morning", "Afternoon", "Evening"], "must_do": ["SkyJumper Trampoline", "VV Puram Food Street"]},
+                {"name": "Meera", "budget": 650, "slots": ["Afternoon", "Evening"], "must_do": ["Sankey Tank Sunset", "Commercial Street Walk"]},
+            ],
+            "💸 Budget Hangout (₹350 Max)": [
+                {"name": "Rohan", "budget": 350, "slots": ["Morning", "Evening"], "must_do": ["Cubbon Park Stroll"]},
+                {"name": "Neha", "budget": 400, "slots": ["Morning", "Afternoon", "Evening"], "must_do": ["Sankey Tank Sunset"]},
+                {"name": "Vihaan", "budget": 350, "slots": ["Morning", "Evening"], "must_do": ["VV Puram Food Street"]},
+            ],
+            "⚡ Weekend Fun (3 Friends)": [
+                {"name": "Ananya", "budget": 1000, "slots": ["Morning", "Afternoon", "Evening"], "must_do": ["Bangalore Palace", "Amoeba Bowling Arena"]},
+                {"name": "Siddharth", "budget": 950, "slots": ["Morning", "Afternoon", "Evening"], "must_do": ["Orion Mall PVR IMAX", "VV Puram Food Street"]},
+                {"name": "Priya", "budget": 900, "slots": ["Morning", "Afternoon", "Evening"], "must_do": ["Sankey Tank Sunset", "Indiranagar Café Lunch"]},
+            ],
+        },
+    },
+    "Delhi": {
+        "stops": [
+            FreeStop(0, "CP Morning Chai Point", 1.0, "Morning", "Food", "☕", 4.6, "Free entry; pay for chai/snacks"),
+            FreeStop(1, "Lodhi Garden Walk", 1.5, "Morning", "Outdoors", "🌳", 4.8, "Free heritage park & lawns"),
+            Stop(2, "Humayun's Tomb", 35, 2.0, "Morning", "Culture", "🏰", 4.8, "Entry fee ₹35/Indian adult"),
+            Stop(3, "Select Citywalk PVR", 350, 2.5, "Afternoon", "Entertainment", "🎬", 4.7, "Movie ticket ~₹350/person"),
+            FreeStop(4, "Timezone Arcade Delhi", 1.5, "Afternoon", "Gaming", "🕹️", 4.6, "Free entry; pay per game"),
+            Stop(5, "SkyJumper Rohini", 600, 1.5, "Afternoon", "Gaming", "🤸", 4.5, "1-hr jump ticket ~₹600"),
+            FreeStop(6, "Connaught Café Lunch", 1.5, "Afternoon", "Food", "🍛", 4.6, "Free entry; pay for order"),
+            FreeStop(7, "Chandni Chowk Feast", 2.0, "Evening", "Food", "🌮", 4.9, "Free entry iconic food street"),
+            FreeStop(8, "Hauz Khas Lake Sunset", 1.0, "Evening", "Outdoors", "🌇", 4.7, "Free lakeside deer-park walk"),
+            FreeStop(9, "Sarojini Nagar Market", 1.5, "Evening", "Culture", "🛍️", 4.7, "Free entry thrift shopping"),
+        ],
+        "presets": {
+            "Custom": None,
+            "🎓 College Squad (4 Friends)": [
+                {"name": "Aarav", "budget": 750, "slots": ["Morning", "Afternoon", "Evening"], "must_do": ["CP Morning Chai Point", "Chandni Chowk Feast"]},
+                {"name": "Diya", "budget": 650, "slots": ["Afternoon", "Evening"], "must_do": ["Hauz Khas Lake Sunset", "Timezone Arcade Delhi"]},
+                {"name": "Kabir", "budget": 800, "slots": ["Morning", "Afternoon", "Evening"], "must_do": ["SkyJumper Rohini", "Chandni Chowk Feast"]},
+                {"name": "Meera", "budget": 600, "slots": ["Afternoon", "Evening"], "must_do": ["Hauz Khas Lake Sunset", "Sarojini Nagar Market"]},
+            ],
+            "💸 Budget Hangout (₹350 Max)": [
+                {"name": "Rohan", "budget": 350, "slots": ["Morning", "Evening"], "must_do": ["Lodhi Garden Walk"]},
+                {"name": "Neha", "budget": 400, "slots": ["Morning", "Afternoon", "Evening"], "must_do": ["Hauz Khas Lake Sunset"]},
+                {"name": "Vihaan", "budget": 350, "slots": ["Morning", "Evening"], "must_do": ["Chandni Chowk Feast"]},
+            ],
+            "⚡ Weekend Fun (3 Friends)": [
+                {"name": "Ananya", "budget": 1000, "slots": ["Morning", "Afternoon", "Evening"], "must_do": ["Humayun's Tomb", "Timezone Arcade Delhi"]},
+                {"name": "Siddharth", "budget": 950, "slots": ["Morning", "Afternoon", "Evening"], "must_do": ["Select Citywalk PVR", "Chandni Chowk Feast"]},
+                {"name": "Priya", "budget": 900, "slots": ["Morning", "Afternoon", "Evening"], "must_do": ["Hauz Khas Lake Sunset", "Connaught Café Lunch"]},
+            ],
+        },
+    },
 }
 
 CITIES = list(CITY_DATA.keys())

@@ -6,7 +6,7 @@
 
 ## 1. How to Run
 ```powershell
-& "D:\Games\python.exe" -m streamlit run D:\Project\Project\trip_planner\main.py
+& "D:\Games\python.exe" -m streamlit run D:\Project\Project\BudgetSafar_back\main.py
 ```
 - **URL:** `http://localhost:8501`
 - **Demo Account:** Username `demo` | Password `demo123` (or create a new account in **Sign Up**)
@@ -21,7 +21,7 @@
 | `auth.py` | Local Sign Up & Login with salted SHA-256 hashing (`users.json`) | **Unit 6:** File Handling (`with open`, `'r'`/`'w'`), **Unit 7:** `os.path`, **Unit 8:** `try/except`, **Built-in:** `hashlib`, `secrets`, `json` |
 | `saved_trips.py` | Per-user Save / Reload / Delete trip packages (`saved_trips.json`) | **Unit 6:** File Handling, **Unit 5:** Dictionaries & Lists, **Unit 8:** `try/except` |
 | `models.py` | OOP classes: `Stop`, `FreeStop`, `Friend`, `TripPlan` with realistic slot-aware clock schedule | **Unit 8:** Classes, `__init__`, instance methods; **Unit 9:** Inheritance (`FreeStop(Stop)` + `super()`), Method Overriding (`get_cost()`), Composition (`TripPlan` contains `Stop` objects) |
-| `data.py` | 4 Cities (*Ahmedabad, Surat, Vadodara, Mumbai*), 10 stops per city, presets, and 10×10 NumPy travel matrix | **Unit 4–5:** Lists, Dicts, Strings; **Unit 9:** NumPy (`np.array`, `np.zeros`, `.shape`, 2D indexing, `np.where`) |
+| `data.py` | 8 Cities (*Ahmedabad, Surat, Vadodara, Mumbai, Pune, Jaipur, Bengaluru, Delhi*), 10 stops per city, presets, and 10×10 NumPy travel matrix | **Unit 4–5:** Lists, Dicts, Strings; **Unit 9:** NumPy (`np.array`, `np.zeros`, `.shape`, 2D indexing, `np.where`) |
 | `planner.py` | Conflict-free combination finder, Set intersection for common slots, Vibe ranking, WhatsApp invite builder | **Unit 1–3:** Loops, conditionals, functions; **Unit 5:** Sets (`&`), Dict counting (`.get()`), `lambda` + `sorted`/`min`/`max(key=...)`; **Unit 8:** Custom exception `TripConflictError` |
 | `pdf_export.py` | Generates crisp A4 vector PDF vouchers with everyone's name, timeline & equal split | **Unit 10:** Matplotlib PDF backend (`plt.figure`, `savefig(format="pdf")`, `plt.close`), `io.BytesIO` |
 
@@ -31,7 +31,7 @@
 
 ## 3. 1-Minute Live Demo Script (Impressive Viva Flow)
 1. **Login Screen:** Sign in with `demo` / `demo123` (mention salted SHA-256 hashing in `users.json`).
-2. **City Switch:** Select **`Ahmedabad`** (or switch to **`Mumbai`** / **`Surat`** / **`Vadodara`**) and open **Explore Popular Outing Destinations**.
+2. **City Switch:** Select **`Ahmedabad`** (or switch to **`Mumbai`** / **`Pune`** / **`Jaipur`** / **`Bengaluru`** / **`Delhi`** / **`Surat`** / **`Vadodara`**) and open **Explore Popular Outing Destinations**.
 3. **1-Click Preset:** Pick **`🎓 College Squad (4 Friends)`** in the sidebar.
 4. **Search:** Pick a Vibe (e.g. **`Foodie Trail`**) and click **`SEARCH BEST PACKAGES`**.
 5. **Show Highlights:**

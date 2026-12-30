@@ -230,23 +230,38 @@ st.markdown(
         border: 1px solid #E2E8F0;
         border-top: 3px solid #008CFF;
         border-radius: 10px;
-        padding: 0.62rem 0.78rem;
-        margin-bottom: 0.55rem;
+        padding: 0.68rem 0.82rem;
+        margin-bottom: 0.62rem;
+        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
     }
+    .spot-mini-morning { border-top-color: #F59E0B; }
+    .spot-mini-afternoon { border-top-color: #0EA5E9; }
+    .spot-mini-evening { border-top-color: #6366F1; }
+    .spot-slot-tag {
+        display: inline-block;
+        padding: 0.1rem 0.44rem;
+        border-radius: 999px;
+        font-size: 0.66rem;
+        font-weight: 800;
+        margin-right: 0.25rem;
+    }
+    .spot-slot-tag-morning { background: #FEF3C7; color: #B45309; }
+    .spot-slot-tag-afternoon { background: #E0F2FE; color: #0369A1; }
+    .spot-slot-tag-evening { background: #EDE9FE; color: #5B21B6; }
     .spot-mini-name {
         font-weight: 800;
         font-size: 0.90rem;
         color: #0B2545;
     }
     .spot-mini-meta {
-        font-size: 0.77rem;
+        font-size: 0.76rem;
         color: #334155;
-        margin-top: 0.14rem;
+        margin-top: 0.24rem;
     }
     .spot-mini-sub {
-        font-size: 0.74rem;
+        font-size: 0.73rem;
         color: #64748B;
-        margin-top: 0.08rem;
+        margin-top: 0.16rem;
     }
     .search-label {
         font-size: 0.72rem;
@@ -376,20 +391,21 @@ if not st.session_state["logged_in"]:
     st.stop()
 
 # --- MakeMyTrip-Style Navy Header Bar ---
+total_spots_all = sum(len(get_city_stops(c)) for c in CITIES)
 st.markdown(
-    """
+    f"""
     <div class="mmt-hero">
         <div class="mmt-top">
             <div class="mmt-logo">Budget<span class="mmt-my">Safar</span></div>
             <div class="mmt-nav-pills">
-                <span class="mmt-nav-pill mmt-nav-pill-active">🧭 Outings</span>
+                <span class="mmt-nav-pill mmt-nav-pill-active">🧭 {len(CITIES)} Cities • {total_spots_all} Spots</span>
                 <span class="mmt-nav-pill">🕒 Day Itineraries</span>
                 <span class="mmt-nav-pill">👥 Group Plans</span>
                 <span class="mmt-nav-pill">📄 PDF Voucher</span>
             </div>
         </div>
         <div class="mmt-headline">Plan Conflict-Free Group Outings — Just Like Booking a Trip</div>
-        <p class="mmt-sub">Choose your date, squad members, free time slots, and vibe to get instant custom outing packages with equal bill split &amp; downloadable PDF vouchers.</p>
+        <p class="mmt-sub">Choose your city, date, squad members, free time slots, and vibe to get instant custom outing packages with equal bill split &amp; downloadable PDF vouchers.</p>
     </div>
     """,
     unsafe_allow_html=True,
@@ -603,17 +619,18 @@ with st.container(border=True):
 with st.expander(f"🗺️ Explore Popular Outing Destinations in {selected_city} ({len(ALL_STOPS)} Spots)", expanded=False):
     cols = st.columns(5)
     for idx, s in enumerate(ALL_STOPS):
+        slot_low = s.time_slot.lower()
         if s.cost == 0:
-            price_html = '<span style="color:#0284C7;font-weight:800;">FREE</span>'
+            price_html = '<span style="background:#DCFCE7;color:#15803D;padding:0.08rem 0.42rem;border-radius:999px;font-size:0.68rem;font-weight:800;">FREE</span>'
         else:
-            price_html = f'<span style="color:#065AF3;font-weight:800;">₹{s.cost}</span>'
+            price_html = f'<span style="background:#DBEAFE;color:#065AF3;padding:0.08rem 0.42rem;border-radius:999px;font-size:0.68rem;font-weight:800;">₹{s.cost}</span>'
         with cols[idx % 5]:
             st.markdown(
                 f"""
-                <div class="spot-mini">
+                <div class="spot-mini spot-mini-{slot_low}">
                     <div class="spot-mini-name">{s.emoji} {s.name}</div>
-                    <div class="spot-mini-meta">{s.time_slot} • {s.duration_hrs}h • {price_html}</div>
-                    <div class="spot-mini-sub">{s.category}</div>
+                    <div class="spot-mini-meta"><span class="spot-slot-tag spot-slot-tag-{slot_low}">{s.time_slot}</span>{s.duration_hrs}h • {price_html}</div>
+                    <div class="spot-mini-sub">{s.vibe or s.category}</div>
                 </div>
                 """,
                 unsafe_allow_html=True,

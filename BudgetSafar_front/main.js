@@ -14,6 +14,8 @@ const state = {
   currentUser: null,
   city: "Ahmedabad",
   vibe: "Balanced",
+  slotFilter: "All",
+  spotSearch: "",
   categories: [...ALL_CATEGORIES],
   customStops: [],
   friends: [
@@ -23,6 +25,30 @@ const state = {
   ],
   lastResult: null,
   surprisePlan: null,
+};
+
+// ---------- Toast Helper ----------
+const showToast = (msg, variant = "primary") => {
+  const container = document.getElementById("toastContainer");
+  if (!container) return;
+  const el = document.createElement("div");
+  el.className = `toast align-items-center text-bg-${variant} border-0 shadow`;
+  el.setAttribute("role", "status");
+  el.setAttribute("aria-live", "polite");
+  el.innerHTML = `
+    <div class="d-flex">
+      <div class="toast-body fw-semibold small">${escapeHtml(msg)}</div>
+      <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>
+    </div>`;
+  container.appendChild(el);
+  if (window.bootstrap && window.bootstrap.Toast) {
+    const t = new window.bootstrap.Toast(el, { delay: 2600 });
+    el.addEventListener("hidden.bs.toast", () => el.remove());
+    t.show();
+  } else {
+    el.classList.add("show");
+    setTimeout(() => el.remove(), 2600);
+  }
 };
 
 // ---------- ES6 Helpers (Rest, Spread, Arrow, Default Params) ----------
@@ -223,6 +249,16 @@ const setupAuthUI = () => {
     tabLogin.click();
     showAuthAlert(`Account created for ${fullName}! Please log in now.`, "success");
   });
+
+  const togglePassBtn = document.getElementById("toggleLoginPass");
+  if (togglePassBtn) {
+    togglePassBtn.addEventListener("click", () => {
+      const inp = document.getElementById("loginPassword");
+      const isPass = inp.type === "password";
+      inp.type = isPass ? "text" : "password";
+      togglePassBtn.innerHTML = isPass ? '<i class="bi bi-eye-slash"></i>' : '<i class="bi bi-eye"></i>';
+    });
+  }
 
   document.getElementById("logoutBtn").addEventListener("click", () => {
     if (!confirm("Are you sure you want to logout from BudgetSafar?")) return;
@@ -664,6 +700,81 @@ const renderVibes = () => {
   });
 };
 
+const switchCity = (cityName, notify = false) => {
+  if (!CITY_DATA[cityName] || state.city === cityName) return;
+  state.city = cityName;
+  state.customStops = [];
+  state.slotFilter = "All";
+  state.spotSearch = "";
+  const searchInp = document.getElementById("spotSearchInput");
+  if (searchInp) searchInp.value = "";
+  const valid = new Set(getActiveStops().map((s) => s.name));
+  state.friends.forEach((f) => {
+    f.mustDo = f.mustDo.filter((m) => valid.has(m));
+  });
+  state.lastResult = null;
+  state.surprisePlan = null;
+  const sel = document.getElementById("citySelect");
+  if (sel) sel.value = cityName;
+  renderCityExplorer();
+  renderPresetMenu();
+  renderSlotFilterBar();
+  renderDestinations();
+  renderTravellersAccordion();
+  renderResults();
+  if (notify) {
+    const meta = CITY_META[cityName];
+    showToast(`Switched to ${meta ? meta.emoji + " " : ""}${cityName}!`, "dark");
+  }
+};
+
+const renderHeroStats = () => {
+  const pill = document.getElementById("heroStatsPill");
+  if (!pill) return;
+  const cityNames = Object.keys(CITY_DATA);
+  const totalSpots = cityNames.reduce((acc, c) => acc + CITY_DATA[c].stops.length, 0);
+  pill.innerHTML = `<i class="bi bi-shield-check me-1"></i> ${cityNames.length} Cities • ${totalSpots} Spots`;
+};
+
+const renderCityExplorer = () => {
+  const box = document.getElementById("cityExplorerBar");
+  if (!box) return;
+  box.innerHTML = Object.keys(CITY_DATA)
+    .map((city) => {
+      const meta = CITY_META[city] || { emoji: "📍", state: "India", tagline: "" };
+      const active = state.city === city ? "active" : "";
+      return `
+        <button type="button" class="city-chip ${active}" data-city="${escapeHtml(city)}">
+          <span class="city-chip-emoji">${meta.emoji}</span>
+          <span>
+            <div class="city-chip-name">${escapeHtml(city)}</div>
+            <div class="city-chip-state">${escapeHtml(meta.state)}</div>
+          </span>
+        </button>`;
+    })
+    .join("");
+
+  box.querySelectorAll(".city-chip").forEach((btn) => {
+    btn.addEventListener("click", () => switchCity(btn.dataset.city, true));
+  });
+};
+
+const renderSlotFilterBar = () => {
+  const bar = document.getElementById("slotFilterBar");
+  if (!bar) return;
+  const slots = ["All", ...ALL_SLOTS];
+  bar.innerHTML = slots
+    .map((s) => `<button type="button" class="slot-filter-btn ${state.slotFilter === s ? "active" : ""}" data-slot="${s}">${s === "All" ? "All Slots" : s}</button>`)
+    .join("");
+  bar.querySelectorAll(".slot-filter-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.slotFilter = btn.dataset.slot;
+      renderSlotFilterBar();
+      renderDestinations();
+    });
+  });
+};
+
 const renderCityDropdown = () => {
   const sel = document.getElementById("citySelect");
   sel.innerHTML = Object.keys(CITY_DATA)
@@ -687,16 +798,46 @@ const renderCategoryBar = () => {
 
 const renderDestinations = () => {
   document.getElementById("destCityHeading").textContent = state.city;
+  const taglineEl = document.getElementById("destCityTagline");
+  if (taglineEl) {
+    const meta = CITY_META[state.city];
+    taglineEl.textContent = meta ? `${meta.emoji} ${meta.state} — ${meta.tagline}` : "";
+  }
   const grid = document.getElementById("destinationsGrid");
-  const stops = getActiveStops();
+  const query = state.spotSearch.trim().toLowerCase();
+  const stops = getActiveStops().filter((s) => {
+    const matchSlot = state.slotFilter === "All" || s.slot === state.slotFilter;
+    const matchQuery =
+      !query ||
+      s.name.toLowerCase().includes(query) ||
+      s.category.toLowerCase().includes(query) ||
+      (s.vibe && s.vibe.toLowerCase().includes(query));
+    return matchSlot && matchQuery;
+  });
+
+  if (stops.length === 0) {
+    grid.innerHTML = `<div class="text-secondary small py-2" style="grid-column: 1 / -1;"><i class="bi bi-search me-1"></i> No spots match your search or slot filter.</div>`;
+    return;
+  }
+
   grid.innerHTML = stops
     .map((s) => {
+      const slotCls = s.slot.toLowerCase();
       const priceHtml = s.cost === 0 ? `<span class="price-free">FREE</span>` : `<span class="price-paid">₹${s.cost}</span>`;
       return `
-        <article class="spot-card">
-          <div class="spot-name">${s.emoji} ${escapeHtml(s.name)}</div>
-          <div class="spot-meta">${s.slot} • ${s.durationHrs}h • ${priceHtml}</div>
-          <div class="spot-sub">${escapeHtml(s.category)}</div>
+        <article class="spot-card slot-${slotCls}">
+          <div>
+            <div class="spot-name">${s.emoji} ${escapeHtml(s.name)}</div>
+            <div class="spot-meta">
+              <span class="spot-slot-pill spot-slot-${slotCls}">${s.slot}</span>
+              <span>${s.durationHrs}h</span>
+            </div>
+            <div class="spot-sub">${escapeHtml(s.vibe || s.category)}</div>
+          </div>
+          <div class="spot-footer">
+            <span class="text-secondary fw-semibold">${escapeHtml(s.category)}</span>
+            ${priceHtml}
+          </div>
         </article>`;
     })
     .join("");
@@ -893,6 +1034,8 @@ const renderResults = () => {
           .join(" &nbsp;•&nbsp; ");
 
         const inviteMsg = buildWhatsAppInvite(plan, res, idx + 1);
+        const budPct = res.groupBudget > 0 ? Math.min(100, Math.round((plan.totalCost / res.groupBudget) * 100)) : 0;
+        const meterCls = budPct <= 50 ? "saver" : "";
 
         return `
           <article class="package-card">
@@ -912,6 +1055,14 @@ const renderResults = () => {
               <span class="mmt-badge"><i class="bi bi-clock me-1"></i> ${plan.totalTimeHrs} hrs total</span>
               ${plan.discountSaved > 0 ? `<span class="mmt-badge mmt-badge-gold">🎉 Group Discount Saved ₹${plan.discountSaved}/person</span>` : ""}
               ${plan.totalCost === 0 ? `<span class="mmt-badge">🌿 100% Free Package</span>` : ""}
+            </div>
+
+            <div class="mb-2">
+              <div class="d-flex justify-content-between small text-secondary">
+                <span>Budget Used</span>
+                <span><strong>₹${plan.totalCost}</strong> / ₹${res.groupBudget} (${budPct}%)</span>
+              </div>
+              <div class="budget-meter"><div class="budget-meter-fill ${meterCls}" style="width:${budPct}%"></div></div>
             </div>
 
             <div class="route-strip">${routeHtml}</div>
@@ -952,6 +1103,7 @@ const renderResults = () => {
       saveTripForUser(res.plans[i], res, i + 1);
       btn.innerHTML = '<i class="bi bi-check-lg me-1"></i> Saved!';
       btn.disabled = true;
+      showToast(`Saved ${res.city} Package #${i + 1} to My Saved Trips!`, "success");
     });
   });
 
@@ -962,6 +1114,7 @@ const renderResults = () => {
       try {
         await navigator.clipboard.writeText(text);
         btn.innerHTML = '<i class="bi bi-check2 me-1"></i> Copied!';
+        showToast("WhatsApp invite copied to clipboard!", "success");
       } catch {
         alert("Copy failed — please select and copy the message manually.");
       }
@@ -1025,10 +1178,13 @@ const renderSavedTrips = () => {
 };
 
 const renderAll = () => {
+  renderHeroStats();
+  renderCityExplorer();
   renderCityDropdown();
   renderPresetMenu();
   renderVibes();
   renderCategoryBar();
+  renderSlotFilterBar();
   renderDestinations();
   renderTravellersAccordion();
   renderResults();
@@ -1045,19 +1201,16 @@ const initApp = () => {
   setupAuthUI();
 
   document.getElementById("citySelect").addEventListener("change", (e) => {
-    state.city = e.target.value;
-    state.customStops = [];
-    const valid = new Set(getActiveStops().map((s) => s.name));
-    state.friends.forEach((f) => {
-      f.mustDo = f.mustDo.filter((m) => valid.has(m));
-    });
-    state.lastResult = null;
-    state.surprisePlan = null;
-    renderPresetMenu();
-    renderDestinations();
-    renderTravellersAccordion();
-    renderResults();
+    switchCity(e.target.value, true);
   });
+
+  const spotSearchInp = document.getElementById("spotSearchInput");
+  if (spotSearchInp) {
+    spotSearchInp.addEventListener("input", (e) => {
+      state.spotSearch = e.target.value;
+      renderDestinations();
+    });
+  }
 
   document.getElementById("numFriendsInput").addEventListener("input", (e) => {
     const count = Number(e.target.value);
@@ -1100,6 +1253,7 @@ const initApp = () => {
     document.getElementById("csDuration").value = "1.5";
     renderDestinations();
     renderTravellersAccordion();
+    showToast(`Added "${name}" to ${state.city}!`, "success");
   });
 
   const runSearch = (isSurprise = false) => {
