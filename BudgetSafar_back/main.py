@@ -1,14 +1,23 @@
 from datetime import date, time as dtime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import threading
+from urllib.parse import parse_qs, urlparse
 
 import streamlit as st
 
 from auth import authenticate_user, register_user
 from data import (
     CITIES,
+    DB_CONFIG,
     DEFAULT_CITY,
+    add_custom_stop,
     get_affordable_stops,
     get_city_presets,
     get_city_stops,
+    is_db_available,
+    load_custom_stops,
+    reset_custom_stops,
 )
 from models import FreeStop, Friend, Stop
 from pdf_export import generate_trip_pdf
@@ -21,10 +30,172 @@ from planner import (
 )
 from saved_trips import (
     delete_user_trip,
+    format_trips_for_frontend,
     get_user_trips,
     rebuild_trip_for_pdf,
+    save_trip_payload_from_api,
     save_user_trip,
 )
+
+
+# --- Embedded JSON API Server for BudgetSafar_front (No extra PHP files!) ---
+class _BudgetSafarAPIHandler(BaseHTTPRequestHandler):
+    def log_message(self, format, *args):
+        return  # Keep Streamlit console clean
+
+    def _send_json(self, payload: dict, status: int = 200):
+        raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(raw)))
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def _read_body(self) -> dict:
+        length = int(self.headers.get("Content-Length", "0") or "0")
+        if length <= 0:
+            return {}
+        try:
+            data = json.loads(self.rfile.read(length).decode("utf-8"))
+            return data if isinstance(data, dict) else {}
+        except Exception:
+            return {}
+
+    def do_OPTIONS(self):
+        self._send_json({}, 204)
+
+    def do_GET(self):
+        parsed = urlparse(self.path)
+        qs = parse_qs(parsed.query)
+        if parsed.path == "/api/status":
+            online = is_db_available()
+            self._send_json({"ok": online, "dbOnline": online, "database": DB_CONFIG["database"]})
+            return
+        if parsed.path == "/api/trips":
+            username = (qs.get("username", [""])[0]).strip().lower()
+            if not username:
+                self._send_json({"ok": False, "message": "Missing username."}, 400)
+                return
+            trips = format_trips_for_frontend(get_user_trips(username))
+            self._send_json({"ok": True, "trips": trips})
+            return
+        if parsed.path == "/api/stops":
+            city = (qs.get("city", [DEFAULT_CITY])[0]).strip()
+            base_count = len(get_city_stops(city))
+            stops = [
+                {
+                    "id": s.stop_id,
+                    "name": s.name,
+                    "cost": int(s.cost),
+                    "durationHrs": float(s.duration_hrs),
+                    "slot": s.time_slot,
+                    "category": s.category,
+                    "emoji": s.emoji,
+                    "rating": float(s.rating),
+                    "vibe": s.vibe,
+                    "isCustom": True,
+                }
+                for s in load_custom_stops(city, base_count)
+            ]
+            self._send_json({"ok": True, "stops": stops})
+            return
+        self._send_json({"ok": False, "message": "Not found."}, 404)
+
+    def do_POST(self):
+        parsed = urlparse(self.path)
+        body = self._read_body()
+        if parsed.path == "/api/auth/login":
+            ok, user_data, msg = authenticate_user(body.get("username", ""), body.get("password", ""))
+            if not ok:
+                self._send_json({"ok": False, "message": msg}, 401)
+                return
+            self._send_json({
+                "ok": True,
+                "message": msg,
+                "user": {
+                    "id": user_data.get("id"),
+                    "username": user_data["username"],
+                    "fullName": user_data["full_name"],
+                },
+            })
+            return
+        if parsed.path == "/api/auth/register":
+            ok, msg = register_user(
+                body.get("fullName", ""),
+                body.get("username", ""),
+                body.get("password", ""),
+                body.get("confirmPassword", ""),
+            )
+            self._send_json({"ok": ok, "message": msg}, 201 if ok else 400)
+            return
+        if parsed.path == "/api/trips":
+            username = str(body.get("username", "")).strip().lower()
+            plan = body.get("plan")
+            meta = body.get("meta")
+            if not username or not isinstance(plan, dict) or not isinstance(meta, dict):
+                self._send_json({"ok": False, "message": "Invalid trip payload."}, 400)
+                return
+            entry = save_trip_payload_from_api(username, str(body.get("label", "")), plan, meta)
+            self._send_json({"ok": True, "id": entry["id"], "label": entry["label"]}, 201)
+            return
+        if parsed.path == "/api/stops":
+            city = str(body.get("city", DEFAULT_CITY)).strip()
+            username = str(body.get("username", "")).strip().lower()
+            name = str(body.get("name", "")).strip()
+            cost = max(0, int(body.get("cost", 0) or 0))
+            dur = max(0.5, float(body.get("durationHrs", 1.5) or 1.5))
+            slot = str(body.get("slot", "Afternoon"))
+            category = str(body.get("category", "Fun"))
+            emoji = str(body.get("emoji", "📍"))
+            vibe = str(body.get("vibe", "Custom squad pick"))
+            if not name:
+                self._send_json({"ok": False, "message": "Spot name is required."}, 400)
+                return
+            next_id = len(get_city_stops(city)) + len(load_custom_stops(city))
+            spot = (
+                FreeStop(next_id, name, dur, slot, category=category, emoji=emoji, vibe=vibe)
+                if cost == 0
+                else Stop(next_id, name, cost, dur, slot, category=category, emoji=emoji, rating=4.5, vibe=vibe)
+            )
+            saved, msg = add_custom_stop(city, username, spot)
+            self._send_json({"ok": saved, "message": msg}, 201 if saved else 409)
+            return
+        self._send_json({"ok": False, "message": "Not found."}, 404)
+
+    def do_DELETE(self):
+        parsed = urlparse(self.path)
+        qs = parse_qs(parsed.query)
+        if parsed.path == "/api/trips":
+            username = (qs.get("username", [""])[0]).strip().lower()
+            trip_id = (qs.get("id", [""])[0]).strip()
+            deleted = delete_user_trip(username, trip_id) if (username and trip_id) else False
+            self._send_json({"ok": True, "deleted": deleted})
+            return
+        if parsed.path == "/api/stops":
+            city = (qs.get("city", [""])[0]).strip()
+            ok = reset_custom_stops(city) if city else False
+            self._send_json({"ok": ok})
+            return
+        self._send_json({"ok": False, "message": "Not found."}, 404)
+
+
+@st.cache_resource
+def _start_frontend_api_server(port: int = 8502) -> bool:
+    """Starts the local JSON API server once so BudgetSafar_front shares XAMPP MySQL."""
+    is_db_available()
+    try:
+        server = ThreadingHTTPServer(("127.0.0.1", port), _BudgetSafarAPIHandler)
+    except OSError:
+        return False  # Already running on this port
+    t = threading.Thread(target=server.serve_forever, daemon=True)
+    t.start()
+    return True
+
+
+_start_frontend_api_server()
 
 # --- Page Setup ---
 st.set_page_config(page_title="BudgetSafar — Group Trip Planner", page_icon="✈️", layout="wide")
@@ -435,10 +606,11 @@ city_presets = get_city_presets(selected_city)
 city_default_stops = get_city_stops(selected_city)
 if selected_city != st.session_state["active_city"]:
     st.session_state["active_city"] = selected_city
-    st.session_state["custom_stops"] = []
+    st.session_state["custom_stops"] = load_custom_stops(selected_city, len(city_default_stops))
+    st.session_state["custom_stops_loaded_city"] = selected_city
     st.session_state["last_result"] = None
     st.session_state["surprise_plan"] = None
-    valid_names = {s.name for s in city_default_stops}
+    valid_names = {s.name for s in city_default_stops + st.session_state["custom_stops"]}
     for i in range(9):
         k = f"must_{i}"
         if k in st.session_state:
@@ -452,6 +624,9 @@ if selected_city != st.session_state["active_city"]:
             st.session_state[f"budget_{i}"] = pf["budget"]
             st.session_state[f"slots_{i}"] = pf["slots"]
             st.session_state[f"must_{i}"] = [m for m in pf["must_do"] if m in valid_names]
+elif st.session_state.get("custom_stops_loaded_city") != selected_city:
+    st.session_state["custom_stops"] = load_custom_stops(selected_city, len(city_default_stops))
+    st.session_state["custom_stops_loaded_city"] = selected_city
 
 ALL_STOPS = city_default_stops + st.session_state["custom_stops"]
 ALL_STOP_NAMES = [s.name for s in ALL_STOPS]
@@ -460,11 +635,13 @@ ALL_CATEGORIES = sorted(list({s.category for s in ALL_STOPS}))
 
 # --- Sidebar: Account + Quick Presets & Custom Spot Creator ---
 curr_user = st.session_state.get("current_user") or {"username": "guest", "full_name": "Traveller"}
+db_online = is_db_available()
+db_badge_txt = "🟢 MySQL Connected (XAMPP)" if db_online else "🟠 Local JSON (MySQL offline)"
 st.sidebar.markdown(
     f"""
     <div class="user-chip">
         <div><b>👤 {curr_user['full_name']}</b></div>
-        <div class="user-chip-sub">@{curr_user['username']}</div>
+        <div class="user-chip-sub">@{curr_user['username']} • {db_badge_txt}</div>
     </div>
     """,
     unsafe_allow_html=True,
@@ -561,12 +738,14 @@ with st.sidebar.expander("➕ Add Custom Destination"):
                 spot = FreeStop(next_id, clean, new_dur, new_slot, category=new_cat, emoji=emoji_map[new_cat], vibe="Custom free spot")
             else:
                 spot = Stop(next_id, clean, int(new_cost), new_dur, new_slot, category=new_cat, emoji=emoji_map[new_cat], rating=4.5, vibe="Custom squad pick")
+            _, db_msg = add_custom_stop(selected_city, curr_user["username"], spot)
             st.session_state["custom_stops"].append(spot)
-            st.success(f"Added {spot.emoji} {spot.name}!")
+            st.success(f"Added {spot.emoji} {spot.name}! ({db_msg})")
             st.rerun()
 
 if st.session_state["custom_stops"]:
     if st.sidebar.button("Reset Custom Destinations"):
+        reset_custom_stops(selected_city)
         st.session_state["custom_stops"] = []
         st.rerun()
 

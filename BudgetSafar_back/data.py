@@ -336,3 +336,368 @@ def get_affordable_stops(stops: list, group_budget: int) -> list:
     costs = np.array([s.cost for s in stops])
     indices = np.where(costs <= group_budget)[0]
     return [stops[i].name for i in indices]
+
+
+# =====================================================================
+# XAMPP MySQL / MariaDB Connection, Auto-Setup & Custom Stops Storage
+# Default config matches fresh XAMPP: 127.0.0.1:3306, root, password ""
+# =====================================================================
+import hashlib
+import os
+import secrets
+from contextlib import contextmanager
+
+try:
+    import pymysql
+    from pymysql.cursors import DictCursor
+    PYMYSQL_AVAILABLE = True
+except ImportError:
+    pymysql = None
+    DictCursor = None
+    PYMYSQL_AVAILABLE = False
+
+DB_CONFIG = {
+    "host": os.getenv("BS_DB_HOST", "127.0.0.1"),
+    "port": int(os.getenv("BS_DB_PORT", "3306")),
+    "user": os.getenv("BS_DB_USER", "root"),
+    "password": os.getenv("BS_DB_PASSWORD", ""),
+    "database": os.getenv("BS_DB_NAME", "budgetsafar"),
+    "charset": "utf8mb4",
+    "autocommit": False,
+}
+
+CITY_META = {
+    "Ahmedabad": ("🏛️", "Gujarat", "Stepwells, riverfronts & Manek Chowk nights"),
+    "Surat": ("🌊", "Gujarat", "Dumas waves, gaming & street-food vibes"),
+    "Vadodara": ("👑", "Gujarat", "Royal palaces, parks & Ratri Bazaar"),
+    "Mumbai": ("🌆", "Maharashtra", "Sea breeze, cafés & Colaba buzz"),
+    "Pune": ("⛰️", "Maharashtra", "Hill treks, Irani chai & FC Road"),
+    "Jaipur": ("🏰", "Rajasthan", "Pink City forts, sunsets & Masala Chowk"),
+    "Bengaluru": ("🌳", "Karnataka", "Filter coffee, Cubbon Park & bowling"),
+    "Delhi": ("🕌", "NCR", "Mughal heritage, thrift markets & chaat"),
+}
+
+_DB_INITIALIZED = False
+
+
+def get_connection(include_db: bool = True):
+    """Opens a PyMySQL connection to XAMPP MySQL."""
+    if not PYMYSQL_AVAILABLE:
+        raise RuntimeError("PyMySQL is not installed. Run: pip install pymysql")
+    cfg = dict(DB_CONFIG)
+    if not include_db:
+        cfg.pop("database", None)
+    return pymysql.connect(cursorclass=DictCursor, **cfg)
+
+
+@contextmanager
+def db_cursor(commit: bool = False):
+    """Context manager yielding a DictCursor and closing cleanly."""
+    conn = get_connection(include_db=True)
+    try:
+        with conn.cursor() as cur:
+            yield cur
+        if commit:
+            conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def init_mysql_db() -> bool:
+    """Auto-creates the `budgetsafar` DB, tables, demo user, 8 cities & 80 stops in XAMPP MySQL."""
+    global _DB_INITIALIZED
+    if not PYMYSQL_AVAILABLE:
+        return False
+    db_name = DB_CONFIG["database"]
+    try:
+        # Step 1: Create database if missing
+        conn = get_connection(include_db=False)
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    f"CREATE DATABASE IF NOT EXISTS `{db_name}` "
+                    "CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+                )
+            conn.commit()
+        finally:
+            conn.close()
+
+        # Step 2: Create tables & seed defaults
+        with db_cursor(commit=True) as cur:
+            cur.execute(
+                """
+                CREATE TABLE IF NOT EXISTS users (
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    username VARCHAR(60) NOT NULL UNIQUE,
+                    full_name VARCHAR(120) NOT NULL,
+                    salt VARCHAR(32) NOT NULL,
+                    password_hash CHAR(64) NOT NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+                """
+            )
+            cur.execute(
+                """
+                CREATE TABLE IF NOT EXISTS cities (
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    name VARCHAR(80) NOT NULL UNIQUE,
+                    emoji VARCHAR(16) NOT NULL DEFAULT '📍',
+                    state_name VARCHAR(80) NOT NULL DEFAULT '',
+                    tagline VARCHAR(200) NOT NULL DEFAULT ''
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+                """
+            )
+            cur.execute(
+                """
+                CREATE TABLE IF NOT EXISTS stops (
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    city_id INT NOT NULL,
+                    stop_order INT NOT NULL DEFAULT 0,
+                    name VARCHAR(120) NOT NULL,
+                    cost INT NOT NULL DEFAULT 0,
+                    duration_hrs DECIMAL(4,2) NOT NULL DEFAULT 1.50,
+                    time_slot ENUM('Morning','Afternoon','Evening') NOT NULL,
+                    category VARCHAR(50) NOT NULL,
+                    emoji VARCHAR(16) NOT NULL DEFAULT '📍',
+                    rating DECIMAL(3,1) NOT NULL DEFAULT 4.5,
+                    vibe VARCHAR(200) NOT NULL DEFAULT '',
+                    is_free TINYINT(1) NOT NULL DEFAULT 0,
+                    is_custom TINYINT(1) NOT NULL DEFAULT 0,
+                    created_by_user_id INT NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE KEY uq_city_stop (city_id, name),
+                    CONSTRAINT fk_stops_city FOREIGN KEY (city_id) REFERENCES cities(id) ON DELETE CASCADE,
+                    CONSTRAINT fk_stops_user FOREIGN KEY (created_by_user_id) REFERENCES users(id) ON DELETE SET NULL
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+                """
+            )
+            cur.execute(
+                """
+                CREATE TABLE IF NOT EXISTS saved_trips (
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    trip_code VARCHAR(32) NOT NULL UNIQUE,
+                    user_id INT NOT NULL,
+                    city_id INT NULL,
+                    city_name VARCHAR(80) NOT NULL,
+                    label VARCHAR(200) NOT NULL,
+                    vibe_title VARCHAR(120) NOT NULL,
+                    trip_date DATE NOT NULL,
+                    start_time VARCHAR(10) NOT NULL DEFAULT '10:00',
+                    group_budget INT NOT NULL DEFAULT 0,
+                    activity_cost INT NOT NULL DEFAULT 0,
+                    travel_cost INT NOT NULL DEFAULT 0,
+                    travel_time_mins INT NOT NULL DEFAULT 0,
+                    total_cost INT NOT NULL DEFAULT 0,
+                    total_time_hrs DECIMAL(5,2) NOT NULL DEFAULT 0.00,
+                    score INT NOT NULL DEFAULT 0,
+                    discount_saved INT NOT NULL DEFAULT 0,
+                    happiness_pct INT NOT NULL DEFAULT 100,
+                    travel_legs_json TEXT NOT NULL,
+                    friend_matches_json TEXT NOT NULL,
+                    source_app ENUM('backend','frontend') NOT NULL DEFAULT 'backend',
+                    saved_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    INDEX idx_trips_user (user_id),
+                    CONSTRAINT fk_trips_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+                    CONSTRAINT fk_trips_city FOREIGN KEY (city_id) REFERENCES cities(id) ON DELETE SET NULL
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+                """
+            )
+            cur.execute(
+                """
+                CREATE TABLE IF NOT EXISTS saved_trip_stops (
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    trip_id INT NOT NULL,
+                    stop_order INT NOT NULL DEFAULT 0,
+                    stop_num INT NOT NULL DEFAULT 0,
+                    name VARCHAR(120) NOT NULL,
+                    cost INT NOT NULL DEFAULT 0,
+                    eff_cost INT NOT NULL DEFAULT 0,
+                    duration_hrs DECIMAL(4,2) NOT NULL DEFAULT 1.50,
+                    time_slot VARCHAR(20) NOT NULL,
+                    category VARCHAR(50) NOT NULL,
+                    emoji VARCHAR(16) NOT NULL DEFAULT '📍',
+                    rating DECIMAL(3,1) NOT NULL DEFAULT 4.5,
+                    vibe VARCHAR(200) NOT NULL DEFAULT '',
+                    is_free TINYINT(1) NOT NULL DEFAULT 0,
+                    INDEX idx_trip_stops_trip (trip_id),
+                    CONSTRAINT fk_trip_stops_trip FOREIGN KEY (trip_id) REFERENCES saved_trips(id) ON DELETE CASCADE
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+                """
+            )
+            cur.execute(
+                """
+                CREATE TABLE IF NOT EXISTS saved_trip_friends (
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    trip_id INT NOT NULL,
+                    name VARCHAR(100) NOT NULL,
+                    max_budget INT NOT NULL DEFAULT 0,
+                    free_slots_json TEXT NOT NULL,
+                    must_do_stops_json TEXT NOT NULL,
+                    INDEX idx_trip_friends_trip (trip_id),
+                    CONSTRAINT fk_trip_friends_trip FOREIGN KEY (trip_id) REFERENCES saved_trips(id) ON DELETE CASCADE
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+                """
+            )
+
+            # Seed demo user (demo / demo123)
+            cur.execute("SELECT id FROM users WHERE username = 'demo'")
+            if not cur.fetchone():
+                salt = secrets.token_hex(8)
+                pw_hash = hashlib.sha256(f"{salt}:demo123".encode("utf-8")).hexdigest()
+                cur.execute(
+                    "INSERT INTO users (username, full_name, salt, password_hash) VALUES (%s, %s, %s, %s)",
+                    ("demo", "Demo Traveller", salt, pw_hash),
+                )
+
+            # Seed cities & default stops from CITY_DATA
+            for city_name, city_info in CITY_DATA.items():
+                emoji, state_name, tagline = CITY_META.get(city_name, ("📍", "India", ""))
+                cur.execute(
+                    """
+                    INSERT INTO cities (name, emoji, state_name, tagline)
+                    VALUES (%s, %s, %s, %s)
+                    ON DUPLICATE KEY UPDATE emoji = VALUES(emoji), state_name = VALUES(state_name), tagline = VALUES(tagline)
+                    """,
+                    (city_name, emoji, state_name, tagline),
+                )
+                cur.execute("SELECT id FROM cities WHERE name = %s", (city_name,))
+                city_id = int(cur.fetchone()["id"])
+                for idx, s in enumerate(city_info["stops"]):
+                    is_free = 1 if (isinstance(s, FreeStop) or s.cost == 0) else 0
+                    cur.execute(
+                        """
+                        INSERT IGNORE INTO stops (
+                            city_id, stop_order, name, cost, duration_hrs, time_slot,
+                            category, emoji, rating, vibe, is_free, is_custom
+                        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 0)
+                        """,
+                        (
+                            city_id, idx, s.name, int(s.cost), float(s.duration_hrs),
+                            s.time_slot, s.category, s.emoji, float(s.rating), s.vibe, is_free,
+                        ),
+                    )
+        _DB_INITIALIZED = True
+        return True
+    except Exception:
+        return False
+
+
+def is_db_available() -> bool:
+    """Checks XAMPP MySQL connectivity and ensures schema exists once."""
+    if not PYMYSQL_AVAILABLE:
+        return False
+    if not _DB_INITIALIZED:
+        return init_mysql_db()
+    try:
+        with db_cursor() as cur:
+            cur.execute("SELECT 1")
+        return True
+    except Exception:
+        return False
+
+
+def load_custom_stops(city_name: str, base_count: int = 10) -> list:
+    """Loads custom stops for a city from MySQL. Returns [] if MySQL is offline."""
+    if not is_db_available():
+        return []
+    try:
+        with db_cursor() as cur:
+            cur.execute(
+                """
+                SELECT s.*
+                FROM stops s
+                JOIN cities c ON c.id = s.city_id
+                WHERE c.name = %s AND s.is_custom = 1
+                ORDER BY s.stop_order ASC, s.id ASC
+                """,
+                (city_name,),
+            )
+            rows = cur.fetchall()
+        out = []
+        for idx, r in enumerate(rows):
+            stop_id = base_count + idx
+            if r["is_free"] or int(r["cost"]) == 0:
+                out.append(
+                    FreeStop(
+                        stop_id, r["name"], float(r["duration_hrs"]), r["time_slot"],
+                        category=r["category"], emoji=r["emoji"], rating=float(r["rating"]),
+                        vibe=r["vibe"] or "Custom free spot",
+                    )
+                )
+            else:
+                out.append(
+                    Stop(
+                        stop_id, r["name"], int(r["cost"]), float(r["duration_hrs"]), r["time_slot"],
+                        category=r["category"], emoji=r["emoji"], rating=float(r["rating"]),
+                        vibe=r["vibe"] or "Custom squad pick",
+                    )
+                )
+        return out
+    except Exception:
+        return []
+
+
+def add_custom_stop(city_name: str, username: str, spot: Stop) -> tuple:
+    """Saves a custom stop into MySQL `stops` table. Returns (saved_to_db: bool, message: str)."""
+    if not is_db_available():
+        return False, "Saved in current session (MySQL offline)."
+    try:
+        with db_cursor(commit=True) as cur:
+            cur.execute("SELECT id FROM cities WHERE name = %s", (city_name,))
+            city_row = cur.fetchone()
+            if not city_row:
+                return False, f"City '{city_name}' not found in MySQL."
+            city_id = int(city_row["id"])
+
+            cur.execute("SELECT id FROM users WHERE username = %s", (username.strip().lower(),))
+            user_row = cur.fetchone()
+            user_id = int(user_row["id"]) if user_row else None
+
+            cur.execute(
+                "SELECT id FROM stops WHERE city_id = %s AND LOWER(name) = LOWER(%s)",
+                (city_id, spot.name),
+            )
+            if cur.fetchone():
+                return False, "That destination already exists in MySQL!"
+
+            cur.execute("SELECT COALESCE(MAX(stop_order), -1) + 1 AS next_ord FROM stops WHERE city_id = %s", (city_id,))
+            next_ord = int(cur.fetchone()["next_ord"])
+
+            cur.execute(
+                """
+                INSERT INTO stops (
+                    city_id, stop_order, name, cost, duration_hrs, time_slot,
+                    category, emoji, rating, vibe, is_free, is_custom, created_by_user_id
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 1, %s)
+                """,
+                (
+                    city_id, next_ord, spot.name, int(spot.cost), float(spot.duration_hrs),
+                    spot.time_slot, spot.category, spot.emoji, float(spot.rating), spot.vibe,
+                    1 if isinstance(spot, FreeStop) or spot.cost == 0 else 0, user_id,
+                ),
+            )
+        return True, f"Saved {spot.emoji} {spot.name} to MySQL!"
+    except Exception as exc:
+        return False, f"Session only (DB error: {exc})"
+
+
+def reset_custom_stops(city_name: str) -> bool:
+    """Deletes all custom stops for a city from MySQL."""
+    if not is_db_available():
+        return False
+    try:
+        with db_cursor(commit=True) as cur:
+            cur.execute(
+                """
+                DELETE s FROM stops s
+                JOIN cities c ON c.id = s.city_id
+                WHERE c.name = %s AND s.is_custom = 1
+                """,
+                (city_name,),
+            )
+        return True
+    except Exception:
+        return False

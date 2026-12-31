@@ -8,10 +8,13 @@
 const USERS_KEY = "budgetsafar_users_v1";
 const SESSION_KEY = "budgetsafar_session_v1";
 const SAVED_TRIPS_KEY = "budgetsafar_saved_trips_v1";
+const API_BASE = "http://127.0.0.1:8502/api";
 
 // Application State
 const state = {
   currentUser: null,
+  dbOnline: false,
+  savedTripsCache: [],
   city: "Ahmedabad",
   vibe: "Balanced",
   slotFilter: "All",
@@ -25,6 +28,60 @@ const state = {
   ],
   lastResult: null,
   surprisePlan: null,
+};
+
+// ---------- XAMPP MySQL Python API Client ----------
+const apiRequest = async (path, options = {}) => {
+  try {
+    const resp = await fetch(`${API_BASE}/${path}`, {
+      headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+      ...options,
+    });
+    const data = await resp.json().catch(() => ({ ok: false, message: "Invalid JSON response" }));
+    return { status: resp.status, ...data };
+  } catch {
+    return { ok: false, networkError: true, message: "Unable to reach BudgetSafar backend API." };
+  }
+};
+
+const checkDbStatus = async () => {
+  const badge = document.getElementById("dbStatusBadge");
+  const res = await apiRequest("status");
+  state.dbOnline = Boolean(res.ok && res.dbOnline);
+  if (badge) {
+    if (state.dbOnline) {
+      badge.className = "text-center small text-success fw-semibold mb-2";
+      badge.innerHTML = `<i class="bi bi-database-check me-1"></i> MySQL Connected (${escapeHtml(res.database || "budgetsafar")})`;
+    } else {
+      badge.className = "text-center small text-warning-emphasis mb-2";
+      badge.innerHTML = `<i class="bi bi-hdd me-1"></i> Local mode (start XAMPP MySQL &amp; backend)`;
+    }
+  }
+  return state.dbOnline;
+};
+
+const loadCustomStopsFromDb = async (cityName) => {
+  if (!state.dbOnline) {
+    state.customStops = [];
+    return;
+  }
+  const res = await apiRequest(`stops?city=${encodeURIComponent(cityName)}`);
+  if (res.ok && Array.isArray(res.stops)) {
+    state.customStops = res.stops;
+  }
+};
+
+const loadSavedTripsFromDb = async () => {
+  if (!state.currentUser || !state.dbOnline) {
+    state.savedTripsCache = getLocalUserSavedTrips();
+    return;
+  }
+  const res = await apiRequest(`trips?username=${encodeURIComponent(state.currentUser.username)}`);
+  if (res.ok && Array.isArray(res.trips)) {
+    state.savedTripsCache = res.trips;
+  } else {
+    state.savedTripsCache = getLocalUserSavedTrips();
+  }
 };
 
 // ---------- Toast Helper ----------
@@ -162,7 +219,7 @@ const showAuthAlert = (msg, type = "danger") => {
   box.innerHTML = `${escapeHtml(msg)}<button type="button" class="btn-close" data-bs-dismiss="alert"></button>`;
 };
 
-const enterApp = (user) => {
+const enterApp = async (user) => {
   state.currentUser = user;
   localStorage.setItem(SESSION_KEY, JSON.stringify(user));
   state.friends[0].name = user.fullName;
@@ -171,7 +228,10 @@ const enterApp = (user) => {
   document.getElementById("appView").classList.remove("d-none");
   document.getElementById("navUserName").textContent = user.fullName;
 
-  console.log(`BudgetSafar: Logged in as @${user.username}`);
+  await loadCustomStopsFromDb(state.city);
+  await loadSavedTripsFromDb();
+
+  console.log(`BudgetSafar: Logged in as @${user.username} (MySQL: ${state.dbOnline ? "online" : "offline"})`);
   renderAll();
 };
 
@@ -198,7 +258,7 @@ const setupAuthUI = () => {
     alertBox.className = "d-none";
   });
 
-  loginForm.addEventListener("submit", (e) => {
+  loginForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     const username = document.getElementById("loginUsername").value.trim().toLowerCase();
     const password = document.getElementById("loginPassword").value;
@@ -206,16 +266,34 @@ const setupAuthUI = () => {
       showAuthAlert("Please enter both username and password.");
       return;
     }
+
+    if (state.dbOnline) {
+      const res = await apiRequest("auth/login", {
+        method: "POST",
+        body: JSON.stringify({ username, password }),
+      });
+      if (!res.networkError) {
+        if (!res.ok) {
+          showAuthAlert(res.message || "Invalid username or password. Try demo / demo123.");
+          return;
+        }
+        await enterApp(res.user);
+        return;
+      }
+      state.dbOnline = false;
+    }
+
+    // Fallback: localStorage
     const users = loadUsers();
     const record = users[username];
     if (!record || record.hash !== simpleHash(`${username}:${password}`)) {
       showAuthAlert("Invalid username or password. Try demo / demo123.");
       return;
     }
-    enterApp({ username, fullName: record.fullName });
+    await enterApp({ username, fullName: record.fullName });
   });
 
-  signupForm.addEventListener("submit", (e) => {
+  signupForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     const fullName = document.getElementById("regName").value.trim();
     const username = document.getElementById("regUsername").value.trim().toLowerCase();
@@ -238,6 +316,31 @@ const setupAuthUI = () => {
       showAuthAlert("Passwords do not match.");
       return;
     }
+
+    if (state.dbOnline) {
+      const res = await apiRequest("auth/register", {
+        method: "POST",
+        body: JSON.stringify({
+          fullName,
+          username,
+          password,
+          confirmPassword: confirmPass,
+        }),
+      });
+      if (!res.networkError) {
+        if (!res.ok) {
+          showAuthAlert(res.message || "Registration failed.");
+          return;
+        }
+        signupForm.reset();
+        tabLogin.click();
+        showAuthAlert(res.message || `Account created for ${fullName}! Please log in now.`, "success");
+        return;
+      }
+      state.dbOnline = false;
+    }
+
+    // Fallback: localStorage
     const users = loadUsers();
     if (users[username]) {
       showAuthAlert(`Username '${username}' is already taken. Please log in.`);
@@ -247,7 +350,7 @@ const setupAuthUI = () => {
     localStorage.setItem(USERS_KEY, JSON.stringify(users));
     signupForm.reset();
     tabLogin.click();
-    showAuthAlert(`Account created for ${fullName}! Please log in now.`, "success");
+    showAuthAlert(`Account created locally for ${fullName}! Please log in now.`, "success");
   });
 
   const togglePassBtn = document.getElementById("toggleLoginPass");
@@ -618,7 +721,7 @@ const openPrintableVoucher = (plan, meta, heading = "Package #1") => {
   win.document.close();
 };
 
-// ---------- Saved Trips (localStorage per user) ----------
+// ---------- Saved Trips (XAMPP MySQL primary + localStorage fallback) ----------
 const getAllSavedTrips = () => {
   try {
     return JSON.parse(localStorage.getItem(SAVED_TRIPS_KEY) || "{}");
@@ -627,34 +730,71 @@ const getAllSavedTrips = () => {
   }
 };
 
-const getUserSavedTrips = () => {
+const getLocalUserSavedTrips = () => {
   if (!state.currentUser) return [];
   const all = getAllSavedTrips();
   return [...(all[state.currentUser.username] || [])].reverse();
 };
 
-const saveTripForUser = (plan, meta, rank = 1) => {
+const getUserSavedTrips = () => {
+  if (!state.currentUser) return [];
+  return state.dbOnline ? state.savedTripsCache : getLocalUserSavedTrips();
+};
+
+const saveTripForUser = async (plan, meta, rank = 1) => {
+  const label = `${meta.city} — Pkg #${rank} (${meta.vibeTitle})`;
+  if (state.dbOnline) {
+    const res = await apiRequest("trips", {
+      method: "POST",
+      body: JSON.stringify({
+        username: state.currentUser.username,
+        label,
+        plan,
+        meta,
+      }),
+    });
+    if (res.ok) {
+      await loadSavedTripsFromDb();
+      renderSavedTrips();
+      return true;
+    }
+  }
   const all = getAllSavedTrips();
   const key = state.currentUser.username;
   if (!all[key]) all[key] = [];
   const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   all[key].push({
     id,
-    label: `${meta.city} — Pkg #${rank} (${meta.vibeTitle})`,
+    label,
     savedAt: new Date().toLocaleString(),
     plan,
     meta,
   });
   localStorage.setItem(SAVED_TRIPS_KEY, JSON.stringify(all));
+  state.savedTripsCache = getLocalUserSavedTrips();
   renderSavedTrips();
+  return false;
 };
 
-const deleteSavedTrip = (id) => {
+const deleteSavedTrip = async (id) => {
   if (!confirm("Delete this saved trip?")) return;
+  if (state.dbOnline) {
+    const res = await apiRequest(
+      `trips?username=${encodeURIComponent(state.currentUser.username)}&id=${encodeURIComponent(id)}`,
+      { method: "DELETE" }
+    );
+    if (res.ok) {
+      await loadSavedTripsFromDb();
+      renderSavedTrips();
+      showToast("Saved trip deleted from MySQL!", "dark");
+      return;
+    }
+  }
   const all = getAllSavedTrips();
   const key = state.currentUser.username;
   all[key] = (all[key] || []).filter((t) => t.id !== id);
   localStorage.setItem(SAVED_TRIPS_KEY, JSON.stringify(all));
+  state.savedTripsCache = getLocalUserSavedTrips();
   renderSavedTrips();
 };
 
@@ -700,10 +840,11 @@ const renderVibes = () => {
   });
 };
 
-const switchCity = (cityName, notify = false) => {
+const switchCity = async (cityName, notify = false) => {
   if (!CITY_DATA[cityName] || state.city === cityName) return;
   state.city = cityName;
   state.customStops = [];
+  await loadCustomStopsFromDb(cityName);
   state.slotFilter = "All";
   state.spotSearch = "";
   const searchInp = document.getElementById("spotSearchInput");
@@ -1098,12 +1239,17 @@ const renderResults = () => {
   });
 
   pkgBox.querySelectorAll(".pkg-save-btn").forEach((btn) => {
-    btn.addEventListener("click", () => {
+    btn.addEventListener("click", async () => {
       const i = Number(btn.dataset.idx);
-      saveTripForUser(res.plans[i], res, i + 1);
+      const savedToDb = await saveTripForUser(res.plans[i], res, i + 1);
       btn.innerHTML = '<i class="bi bi-check-lg me-1"></i> Saved!';
       btn.disabled = true;
-      showToast(`Saved ${res.city} Package #${i + 1} to My Saved Trips!`, "success");
+      showToast(
+        savedToDb
+          ? `Saved ${res.city} Package #${i + 1} to MySQL!`
+          : `Saved ${res.city} Package #${i + 1} locally!`,
+        "success"
+      );
     });
   });
 
@@ -1226,7 +1372,7 @@ const initApp = () => {
     document.getElementById("maxStopsVal").textContent = e.target.value;
   });
 
-  document.getElementById("customSpotForm").addEventListener("submit", (e) => {
+  document.getElementById("customSpotForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     const name = document.getElementById("csName").value.trim();
     const cost = Math.max(0, Number(document.getElementById("csCost").value) || 0);
@@ -1239,7 +1385,7 @@ const initApp = () => {
       return;
     }
     const emojiMap = { Food: "🍽️", Outdoors: "🌿", Entertainment: "🎉", Gaming: "🎮", Culture: "🎨" };
-    state.customStops.push({
+    const newSpot = {
       id: getActiveStops().length,
       name,
       cost,
@@ -1248,12 +1394,30 @@ const initApp = () => {
       category,
       emoji: emojiMap[category] || "📍",
       vibe: cost === 0 ? "Custom free spot" : `Entry fee ₹${cost}`,
-    });
+    };
+
+    let savedToDb = false;
+    if (state.dbOnline) {
+      const res = await apiRequest("stops", {
+        method: "POST",
+        body: JSON.stringify({
+          city: state.city,
+          username: state.currentUser ? state.currentUser.username : "",
+          ...newSpot,
+        }),
+      });
+      savedToDb = Boolean(res.ok);
+    }
+
+    state.customStops.push(newSpot);
     e.target.reset();
     document.getElementById("csDuration").value = "1.5";
     renderDestinations();
     renderTravellersAccordion();
-    showToast(`Added "${name}" to ${state.city}!`, "success");
+    showToast(
+      savedToDb ? `Added "${name}" to ${state.city} (saved in MySQL)!` : `Added "${name}" to ${state.city}!`,
+      "success"
+    );
   });
 
   const runSearch = (isSurprise = false) => {
@@ -1272,15 +1436,17 @@ const initApp = () => {
   document.getElementById("searchBtn").addEventListener("click", () => runSearch(false));
   document.getElementById("surpriseBtn").addEventListener("click", () => runSearch(true));
 
-  // Restore logged-in session if saved
-  const savedSession = localStorage.getItem(SESSION_KEY);
-  if (savedSession) {
-    try {
-      enterApp(JSON.parse(savedSession));
-    } catch {
-      localStorage.removeItem(SESSION_KEY);
+  // Check XAMPP MySQL status, then restore session
+  checkDbStatus().then(() => {
+    const savedSession = localStorage.getItem(SESSION_KEY);
+    if (savedSession) {
+      try {
+        enterApp(JSON.parse(savedSession));
+      } catch {
+        localStorage.removeItem(SESSION_KEY);
+      }
     }
-  }
+  });
 };
 
 document.addEventListener("DOMContentLoaded", initApp);
