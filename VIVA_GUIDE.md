@@ -6,7 +6,7 @@
 
 ## 1. How to Run
 ```powershell
-& "D:\Games\python.exe" -m streamlit run D:\Project\Project\BudgetSafar_back\main.py
+& "D:\Games\python.exe" -m streamlit run C:\Project\BudgetSafar_back\main.py
 ```
 - **URL:** `http://localhost:8501`
 - **Demo Account:** Username `demo` | Password `demo123` (or create a new account in **Sign Up**)
